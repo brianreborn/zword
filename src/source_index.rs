@@ -778,13 +778,14 @@ fn directory_names(
     path: &Path,
     limit: usize,
 ) -> io::Result<Vec<io::Result<OsString>>> {
-    #[cfg(target_os = "macos")]
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
         use std::os::unix::ffi::OsStringExt;
 
         let _ = path;
-        // Darwin's /dev/fd entries cannot be traversed as directories. Enumerate
-        // a duplicate of the already opened directory handle instead.
+        // Darwin's /dev/fd entries cannot be traversed as directories, and
+        // FreeBSD has no /proc/self/fd. Enumerate a duplicate of the already
+        // opened directory handle (fdopendir) instead.
         let mut entries = nix::dir::Dir::from_fd(directory.try_clone()?.into())
             .map_err(|error| io::Error::from_raw_os_error(error as i32))?;
         Ok(entries
@@ -806,7 +807,7 @@ fn directory_names(
         let _ = path;
         windows_directory_names(directory, limit)
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
     {
         let _ = directory;
         Ok(fs::read_dir(directory_access(directory, path))?
@@ -894,7 +895,7 @@ fn windows_directory_names(
 }
 
 fn child_kind(directory: &File, path: &Path, name: &OsStr) -> io::Result<ChildKind> {
-    #[cfg(target_os = "macos")]
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
         use nix::fcntl::AtFlags;
         use nix::sys::stat::fstatat;
@@ -910,7 +911,7 @@ fn child_kind(directory: &File, path: &Path, name: &OsStr) -> io::Result<ChildKi
         };
         Ok(kind)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(all(unix, not(target_os = "linux"))))]
     {
         #[cfg(windows)]
         let metadata = {
@@ -934,7 +935,7 @@ fn child_kind(directory: &File, path: &Path, name: &OsStr) -> io::Result<ChildKi
 }
 
 fn open_child(directory: &File, path: &Path, name: &OsStr, is_dir: bool) -> io::Result<File> {
-    #[cfg(target_os = "macos")]
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
         use nix::fcntl::{AtFlags, OFlag, openat};
         use nix::sys::stat::{Mode, fstatat};
@@ -971,7 +972,7 @@ fn open_child(directory: &File, path: &Path, name: &OsStr, is_dir: bool) -> io::
         crate::store::open_windows_import_child(directory, name, Some(is_dir))
             .map_err(io::Error::other)
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(target_os = "linux")]
     {
         let _ = (directory, name);
         open_checked(path, is_dir)
@@ -1148,7 +1149,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(all(unix, not(target_os = "linux")))]
     #[test]
     fn source_walk_stays_on_open_directory_after_path_swap() -> Result<()> {
         use std::os::unix::fs::symlink;
