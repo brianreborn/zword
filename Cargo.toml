@@ -95,7 +95,7 @@ yaxpeax-arm = "0.4"
 # `deflate` would also pull the zopfli compressor, which nothing here calls.
 zip = { version = "9.7", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(all(unix, not(target_os = "linux")))'.dependencies]
 nix = { version = "0.32", default-features = false, features = ["dir", "resource"] }
 
 [target.'cfg(unix)'.dependencies]
