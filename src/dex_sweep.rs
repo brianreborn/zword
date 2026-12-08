@@ -1059,7 +1059,7 @@ fn resident_wave_limit() -> usize {
             .unwrap_or(256);
         return wave_limit_for_open_files(soft_limit);
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
         use nix::sys::resource::{Resource, getrlimit};
 
@@ -1068,12 +1068,8 @@ fn resident_wave_limit() -> usize {
             .unwrap_or(256);
         return wave_limit_for_open_files(soft_limit);
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    if cfg!(unix) {
-        96
-    } else {
-        MAX_RESIDENT_WAVE_METHODS
-    }
+    #[cfg(not(unix))]
+    MAX_RESIDENT_WAVE_METHODS
 }
 
 fn read_inventory(root: &Path, path: &Path, plan: &Plan) -> Result<Vec<u8>> {
