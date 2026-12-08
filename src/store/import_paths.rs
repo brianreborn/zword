@@ -163,6 +163,23 @@ mod unix {
         // The proc descriptor names the held object even if its directory entry
         // is changed between these operations. The same mechanism is used for
         // descriptor-backed PinnedInput on Linux.
+        #[cfg(target_os = "freebsd")]
+        let file = {
+            // FreeBSD procfs has no fd directory. O_EMPTY_PATH reopens the
+            // O_PATH descriptor's own object without any pathname.
+            let fd = unsafe {
+                libc::openat(
+                    held.as_raw_fd(),
+                    c"".as_ptr(),
+                    libc::O_RDONLY | libc::O_CLOEXEC | libc::O_EMPTY_PATH,
+                )
+            };
+            if fd < 0 {
+                return Err(io::Error::last_os_error().into());
+            }
+            unsafe { File::from_raw_fd(fd) }
+        };
+        #[cfg(not(target_os = "freebsd"))]
         let file = File::open(format!("/proc/self/fd/{}", held.as_raw_fd()))?;
         let after = file.metadata()?;
         ensure!(
