@@ -529,7 +529,7 @@ impl StagedDecompilation {
             publication,
         } = self;
         let destination = pack_path(&publication.directory, &publication.artifact_id);
-        match io_stats::timed(Op::Link, || fs::hard_link(&temporary.0, &destination)) {
+        match io_stats::timed(Op::Link, || crate::publish_link::publish_no_clobber(&temporary.0, &destination)) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 let intact = || -> Result<()> {

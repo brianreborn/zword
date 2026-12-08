@@ -1233,7 +1233,7 @@ impl BatchWriter {
             let temporary = self.temporary.as_ref().expect("staging file exists");
             #[cfg(target_os = "macos")]
             let mut linked_from_stage = false;
-            match io_stats::timed(Op::Link, || fs::hard_link(temporary, &destination)) {
+            match io_stats::timed(Op::Link, || crate::publish_link::publish_no_clobber(temporary, &destination)) {
                 Ok(()) => {
                     #[cfg(target_os = "macos")]
                     {

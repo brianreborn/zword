@@ -656,7 +656,7 @@ fn load_installation_at(directory: PathBuf) -> Result<Installation, String> {
                 file.sync_all()
             })
             // Never replaces a key another process published first.
-            .and_then(|()| fs::hard_link(&temporary, &path));
+            .and_then(|()| crate::publish_link::publish_no_clobber(&temporary, &path));
         let _ = fs::remove_file(&temporary);
         match written {
             Ok(()) => {}

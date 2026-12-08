@@ -624,17 +624,40 @@ impl ConfinedOutput {
                     0,
                 )
             };
+            let mut copied_into_place = false;
             if linked != 0 {
                 let error = std::io::Error::last_os_error();
                 if error.kind() == std::io::ErrorKind::AlreadyExists {
                     return Ok(None);
                 }
-                return Err(error).with_context(|| {
-                    format!("publishing new patch output {}", self.path.display())
-                });
+                if crate::publish_link::hard_link_refused(&error) {
+                    // The file system refuses hard links (Android app
+                    // storage). Copy the held staged file into a synced
+                    // temporary beside the output and install it with a
+                    // rename that never replaces an existing name.
+                    match crate::publish_link::publish_held_by_copy(&file, &self.path) {
+                        Ok(()) => copied_into_place = true,
+                        Err(copy_error)
+                            if copy_error.kind() == std::io::ErrorKind::AlreadyExists =>
+                        {
+                            return Ok(None);
+                        }
+                        Err(copy_error) => {
+                            return Err(copy_error).with_context(|| {
+                                format!("publishing new patch output {}", self.path.display())
+                            });
+                        }
+                    }
+                } else {
+                    return Err(error).with_context(|| {
+                        format!("publishing new patch output {}", self.path.display())
+                    });
+                }
             }
+            // A copied output is a new inode by design; its bytes are checked
+            // against the staged bytes below.
             ensure!(
-                self.name_matches_file(&self.name, &file)?,
+                copied_into_place || self.name_matches_file(&self.name, &file)?,
                 "published patch identity differs from staged file"
             );
             #[cfg(target_os = "macos")]

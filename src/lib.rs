@@ -110,6 +110,7 @@ pub mod img4_crypt;
 mod img4_crypt_aes;
 pub mod instruction_window;
 mod io_stats;
+mod publish_link;
 pub mod ipsw;
 pub mod ir;
 pub mod iso9660;
