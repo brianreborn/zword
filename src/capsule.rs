@@ -2828,7 +2828,8 @@ fn rename_native_tree(staged: &Path, target: &Destination) -> Result<()> {
     rename_native_tree_as(staged, target, false)
 }
 
-#[cfg(unix)]
+// renameat2 exists on Linux, Android and FreeBSD; Darwin has no equivalent here.
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))]
 fn rename_native_tree_as(staged: &Path, target: &Destination, bootstrap_mode: bool) -> Result<()> {
     use std::ffi::{CString, c_char, c_int, c_uint};
     use std::os::fd::AsRawFd;
@@ -2877,13 +2878,13 @@ fn rename_native_tree_as(staged: &Path, target: &Destination, bootstrap_mode: bo
     Ok(())
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "freebsd")))]
 fn rename_native_tree_as(
     _staged: &Path,
     _target: &Destination,
     _bootstrap_mode: bool,
 ) -> Result<()> {
-    anyhow::bail!("native tree experiment requires Linux renameat2")
+    anyhow::bail!("native tree experiment requires renameat2 (Linux, Android or FreeBSD)")
 }
 
 #[cfg(all(test, target_os = "macos"))]
