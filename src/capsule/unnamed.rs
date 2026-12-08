@@ -12,7 +12,7 @@ fn required() -> bool {
     std::env::var_os("ZWORD_BENCH_UNNAMED_REQUIRED").is_some_and(|value| value == "1")
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(unix, target_arch = "x86_64"))]
 pub(super) fn publish(
     target: &Destination,
     seal: &str,
@@ -183,7 +183,7 @@ pub(super) fn publish(
     })
 }
 
-#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+#[cfg(not(all(unix, target_arch = "x86_64")))]
 pub(super) fn publish(
     target: &Destination,
     seal: &str,

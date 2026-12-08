@@ -6,7 +6,7 @@ use anyhow::Result;
 
 use super::{Destination, OutputTiming};
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub(super) fn publish(
     target: &Destination,
     seal: &str,
@@ -116,12 +116,12 @@ pub(super) fn publish(
     })
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(unix))]
 pub(super) fn publish(
     _target: &Destination,
     _seal: &str,
     _bytes: &[u8],
     _origin: Instant,
 ) -> Result<OutputTiming> {
-    anyhow::bail!("flat packed store publication requires Linux")
+    anyhow::bail!("flat packed store publication requires Unix")
 }

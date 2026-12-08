@@ -469,8 +469,8 @@ fn valid_pointer(pointer: &str) -> bool {
 
 fn run(args: Args) -> Result<bool> {
     ensure!(
-        cfg!(target_os = "linux"),
-        "this harness requires Linux or WSL"
+        cfg!(unix),
+        "this harness requires Unix or WSL"
     );
     let file =
         File::open(&args.case).with_context(|| format!("opening {}", args.case.display()))?;
@@ -569,7 +569,7 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

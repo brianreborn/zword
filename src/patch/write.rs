@@ -10,19 +10,19 @@
 //! ELF needs nothing for in-place byte patches.
 
 use std::io::{Read as _, Write as _};
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(unix)]
 use std::io::{Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "macos")]
 use nix::libc;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(unix)]
 use std::ffi::CString;
-#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[cfg(any(unix, windows))]
 use std::fs::{File, OpenOptions};
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, FromRawFd};
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -282,14 +282,14 @@ fn refused(binary_id: &str, reason: &str, message: String) -> Value {
 
 /// Keep the admitted output directory open from the server's pinned import
 /// root until publication. No pathname is reopened for create or rename.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(unix)]
 struct ConfinedOutput {
     parent: File,
     name: CString,
     path: PathBuf,
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(unix)]
 impl ConfinedOutput {
     #[cfg(test)]
     fn new(import_root: &Path, anchor: &ImportRootAnchor, out: &Path) -> Result<Self> {
@@ -511,7 +511,7 @@ impl ConfinedOutput {
             // Always create-if-absent, even when overwrite was requested.
             // renameat could replace an original inserted after existing().
             // There is no atomic rename conditioned on the target's inode.
-            #[cfg(target_os = "linux")]
+            #[cfg(all(unix, not(target_os = "macos")))]
             let linked = {
                 let empty = CString::new("")?;
                 let mut result = unsafe {
@@ -1302,7 +1302,7 @@ mod windows_confined {
 
 enum OutputMode {
     Pathname,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(unix)]
     Confined(ConfinedOutput),
     #[cfg(windows)]
     ConfinedWindows(windows_confined::ConfinedOutput),
@@ -1333,7 +1333,7 @@ pub fn write_confined(
     overwrite: bool,
     full: bool,
 ) -> Result<Value> {
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(unix)]
     {
         let confined = ConfinedOutput::new_outside(import_root, anchor, Some(session.root), out)?;
         write_inner(
@@ -1362,7 +1362,7 @@ pub fn write_confined(
             OutputMode::ConfinedWindows(confined),
         )
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = (session, name, out, import_root, anchor, overwrite, full);
         bail!("MCP patch_write is unsupported on this platform without a handle-relative writer")
@@ -1412,7 +1412,7 @@ fn write_inner(
         (parent, None)
     };
     let parent = match &mode {
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(unix)]
         OutputMode::Confined(_) => parent,
         #[cfg(windows)]
         OutputMode::ConfinedWindows(_) => parent,
@@ -1444,9 +1444,9 @@ fn write_inner(
     }
     // The mode of the file being replaced, kept by confined publication
     // (macOS and Linux only).
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(unix)]
     let mut existing_mode: Option<u32> = None;
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(unix)]
     let confined_existing = match &mode {
         OutputMode::Confined(target) => Some(target.existing()),
         OutputMode::Pathname => None,
@@ -1456,7 +1456,7 @@ fn write_inner(
         OutputMode::ConfinedWindows(target) => Some(target.existing()),
         OutputMode::Pathname => None,
     };
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(unix)]
     let existing = match confined_existing {
         Some(result) => match result? {
             Some(mut file) => {
@@ -1497,11 +1497,11 @@ fn write_inner(
         },
         None => None,
     };
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(unix)]
     let pathname_mode = matches!(mode, OutputMode::Pathname);
     #[cfg(windows)]
     let pathname_mode = matches!(mode, OutputMode::Pathname);
-    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+    #[cfg(not(any(unix, windows)))]
     let pathname_mode = true;
     if pathname_mode {
         match std::fs::symlink_metadata(&out) {
@@ -1584,7 +1584,7 @@ fn write_inner(
             }
         }
     }
-    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     if let Some(is_original) = existing {
         if is_original {
             return Ok(refused(
@@ -1682,7 +1682,7 @@ fn write_inner(
     // Stage beside the output, sync, rename into place. MCP publication uses
     // the held parent descriptor for every filesystem operation.
     let mut output_digest = digest(&applied.bytes);
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(unix)]
     if let OutputMode::Confined(target) = &mode {
         let Some(written) = target.publish(&applied.bytes, existing_mode)? else {
             return Ok(refused(
@@ -1875,7 +1875,7 @@ mod windows_pathname_acl_tests {
     }
 }
 
-#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+#[cfg(all(test, unix))]
 mod confined_tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -2082,7 +2082,7 @@ mod confined_tests {
             std::fs::write(&staged, b"attacker bytes")?;
             Ok(())
         });
-        #[cfg(target_os = "linux")]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             assert_eq!(result?, Some(digest(b"verified patch")));
             assert_eq!(std::fs::read(&out)?, b"verified patch");

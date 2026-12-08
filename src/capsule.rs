@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 use crate::batch_pack::{ContainerIndex, Kind, Located};
 use crate::sweep::{CapsulePlan, RetainedExport, SweepResult};
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub mod bootstrap;
 mod draft;
 mod flat;
@@ -2295,8 +2295,8 @@ struct NativeTreeTiming {
 /// command's private tmpfs producer. An existing store is a collision.
 pub fn cold_native(source: &str, store: &Path, output: &Path) -> Result<NativeColdReceipt> {
     ensure!(
-        cfg!(target_os = "linux"),
-        "native tree experiment requires Linux"
+        cfg!(unix),
+        "native tree experiment requires Unix"
     );
     ensure!(
         !crate::onecall::is_binary_id(source),
@@ -2493,7 +2493,7 @@ pub fn cold_capsule_store_with_progress(
 }
 
 /// Publish the versioned compact bootstrap for subsequent ordinary activation.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn cold_bootstrap_store_with_progress(
     source: &str,
     store: &Path,
@@ -2530,8 +2530,8 @@ fn cold_capsule_store_as(
     bootstrap_mode: bool,
 ) -> Result<ColdReceipt> {
     ensure!(
-        cfg!(target_os = "linux"),
-        "capsule store experiment requires Linux"
+        cfg!(unix),
+        "capsule store experiment requires Unix"
     );
     ensure!(
         !crate::onecall::is_binary_id(source),
@@ -2595,13 +2595,13 @@ fn cold_capsule_store_as(
                     prepare_cold_as(source, &store, MAX_CANDIDATES, started, workers, policy)?;
                 finish_capsule_store(draft, &output, on_durable, |capsule, bytes, origin| {
                     let write_started = Instant::now();
-                    #[cfg(target_os = "linux")]
+                    #[cfg(unix)]
                     let payload = if bootstrap_mode {
                         bootstrap::write_authority(&mut staged.writer, bytes, capsule)
                     } else {
                         staged.write_payload(capsule, bytes)
                     };
-                    #[cfg(not(target_os = "linux"))]
+                    #[cfg(not(unix))]
                     let payload = staged.write_payload(capsule, bytes);
                     payload?;
                     let version = staged.writer.metadata()?;
@@ -2828,7 +2828,7 @@ fn rename_native_tree(staged: &Path, target: &Destination) -> Result<()> {
     rename_native_tree_as(staged, target, false)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn rename_native_tree_as(staged: &Path, target: &Destination, bootstrap_mode: bool) -> Result<()> {
     use std::ffi::{CString, c_char, c_int, c_uint};
     use std::os::fd::AsRawFd;
@@ -2877,7 +2877,7 @@ fn rename_native_tree_as(staged: &Path, target: &Destination, bootstrap_mode: bo
     Ok(())
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(unix))]
 fn rename_native_tree_as(
     _staged: &Path,
     _target: &Destination,

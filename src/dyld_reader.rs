@@ -1549,7 +1549,7 @@ mod sparse_tests {
     use builder::{Arch, Slide, Spec};
     use sha2::{Digest, Sha256};
 
-    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+    #[cfg(any(unix, windows))]
     #[test]
     fn anchored_companions_respect_store_exclusion() -> Result<()> {
         let scratch = crate::strings::fixtures::Scratch::new("dyld-companion-admission");

@@ -7501,7 +7501,7 @@ mod tests {
         assert!(resolve_cli_target(&store, "", 1 << 20).is_err());
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(unix)]
     #[test]
     fn an_open_import_keeps_its_admitted_bytes_after_a_path_swap() {
         use std::os::unix::fs::symlink;

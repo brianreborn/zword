@@ -151,7 +151,7 @@ impl Draft {
                 Self::create_at(destination, &parent, policy)
             }
             Placement::VerifiedMemory => {
-                #[cfg(target_os = "linux")]
+                #[cfg(unix)]
                 if let Some(draft) = memory::create(destination, policy)? {
                     return Ok(draft);
                 }
@@ -398,7 +398,7 @@ pub(super) fn is_storage_exhausted(error: &anyhow::Error) -> bool {
     })
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 mod memory;
 
 #[cfg(test)]
@@ -453,7 +453,7 @@ mod tests {
         assert!(!is_storage_exhausted(&anyhow::anyhow!(
             "No space left on device"
         )));
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         assert!(!is_storage_exhausted(
             &io::Error::from_raw_os_error(5).into()
         ));

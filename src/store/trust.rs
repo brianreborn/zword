@@ -912,6 +912,7 @@ fn store_entry(root: &Path) -> Option<(PathBuf, String, PathBuf)> {
 /// link in it). Recording the origin first means a process stopped right
 /// after the rename leaves a generation the next one can recognise as its
 /// own; an entry whose rename never happened names nothing.
+/// @brianreborn XXX why not linux specifically here???
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn register_store_before_rename(
     staged: &Path,

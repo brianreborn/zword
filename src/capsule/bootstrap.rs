@@ -17,7 +17,7 @@
 //! `NativeLease::provenance` reports `received` unless this installation
 //! produced that capsule.
 
-#![cfg(target_os = "linux")]
+#![cfg(unix)]
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};

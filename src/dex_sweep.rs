@@ -529,7 +529,7 @@ impl Runner {
 
                 let mut opened_locks = if let Some(locks) = prelocked {
                     Some(locks.into_iter())
-                } else if cfg!(target_os = "linux") {
+                } else if cfg!(unix) {
                     Some(
                         open_sweep_method_locks(
                             &self.root,
@@ -1035,7 +1035,7 @@ fn publish_wave(results: &Path, mut groups: Vec<StagedResults>) -> Result<()> {
     sweep_results::publish_staged_groups(results, groups.into_iter().map(|group| group.batches))
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(unix)]
 fn wave_limit_for_open_files(soft_limit: usize) -> usize {
     // Leave descriptors for the process and store, then budget for both
     // the method locks and files that publication may open.

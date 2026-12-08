@@ -22,7 +22,7 @@ impl std::fmt::Display for NonRegularImportFile {
 impl std::error::Error for NonRegularImportFile {}
 
 enum Part {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(unix)]
     Current,
     Parent,
     Name(OsString),
@@ -45,7 +45,7 @@ fn parts<'a>(components: impl Iterator<Item = Component<'a>>) -> Result<Vec<Part
     Ok(parts)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(unix)]
 mod unix {
     use std::{
         collections::VecDeque,
@@ -69,10 +69,10 @@ mod unix {
     const MAX_LINK_BYTES: usize = 4096;
     const MAX_STEPS: usize = 1024;
     const OPEN_UNFOLLOWED: libc::c_int = libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK;
-    #[cfg(target_os = "linux")]
-    const DIRECTORY_TRAVERSE: libc::c_int = libc::O_PATH;
     #[cfg(target_os = "macos")]
     const DIRECTORY_TRAVERSE: libc::c_int = libc::O_SEARCH;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    const DIRECTORY_TRAVERSE: libc::c_int = libc::O_PATH;
 
     pub(super) fn open_root(path: &Path) -> Result<File> {
         let relative = path
@@ -145,7 +145,7 @@ mod unix {
         Ok(unsafe { File::from_raw_fd(fd) })
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn open_leaf(parent: &File, name: &CStr) -> Result<File> {
         // O_PATH pins the object without opening a device or FIFO for I/O.
         let held = open_at(
@@ -719,7 +719,7 @@ mod windows {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(unix)]
 use unix as platform;
 #[cfg(windows)]
 use windows as platform;
@@ -727,7 +727,7 @@ use windows as platform;
 #[cfg(windows)]
 pub(crate) use windows::open_windows_import_child;
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(all(not(target_os = "windows"), not(unix)))]
 mod platform {
     use super::*;
 
@@ -841,7 +841,7 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(unix)]
     #[test]
     fn unix_file_walk_accepts_search_only_ancestors() -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
@@ -883,7 +883,7 @@ mod tests {
         result
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(unix)]
     #[test]
     fn unix_direct_file_admission_classifies_nonregular_leaves() -> Result<()> {
         use std::{ffi::CString, io, os::unix::ffi::OsStrExt};
