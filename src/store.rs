@@ -757,13 +757,14 @@ pub fn transient_input_under_root(
 
 /// A pathname for legacy path-based readers that resolves back to the already
 /// admitted file descriptor. Keep this value alive through every reopen. On
-/// Windows, where there is no portable descriptor pathname, it owns a private
-/// bounded copy instead.
+/// Windows and other Unix systems (FreeBSD, where /dev/fd only has 0-2 unless
+/// fdescfs is mounted, and /proc has no fd directory), where there is no
+/// dependable descriptor pathname, it owns a private bounded copy instead.
 pub struct PinnedInput {
     path: PathBuf,
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
     _file: File,
-    #[cfg(not(unix))]
+    #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
     _captured: TransientInput,
 }
 
@@ -785,18 +786,18 @@ pub fn pin_input_under_root(
 
 pub fn pin_input_from_file(file: File, store_root: &Path, max_bytes: u64) -> Result<PinnedInput> {
     validate_bounded_input(&file, max_bytes)?;
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
     {
         use std::os::fd::AsRawFd;
 
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         let path = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "macos")]
         let path = PathBuf::from(format!("/dev/fd/{}", file.as_raw_fd()));
         let _ = store_root;
         Ok(PinnedInput { path, _file: file })
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
     {
         let captured = transient_input_from_file(file, store_root, max_bytes)?;
         Ok(PinnedInput {
