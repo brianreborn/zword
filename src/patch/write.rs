@@ -450,6 +450,79 @@ impl ConfinedOutput {
         self.publish_inner(bytes, mode, |_| Ok(()))
     }
 
+    /// FreeBSD has no unprivileged way to link a held descriptor into a
+    /// directory (linkat AT_EMPTY_PATH needs root; there is no /proc/self/fd),
+    /// and linking the staged name would publish a swapped-in file. Instead
+    /// create the output itself with O_CREAT|O_EXCL (create-if-absent stays
+    /// atomic), write the in-memory bytes, then verify the name still resolves
+    /// to the held inode and that the held file's digest matches.
+    #[cfg(target_os = "freebsd")]
+    fn publish_inner(
+        &self,
+        bytes: &[u8],
+        mode: Option<u32>,
+        before_link: impl FnOnce(&CString) -> Result<()>,
+    ) -> Result<Option<String>> {
+        let fd = unsafe {
+            libc::openat(
+                self.parent.as_raw_fd(),
+                self.name.as_ptr(),
+                libc::O_RDWR
+                    | libc::O_CREAT
+                    | libc::O_EXCL
+                    | libc::O_NOFOLLOW
+                    | libc::O_CLOEXEC,
+                0o600,
+            )
+        };
+        if fd < 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                return Ok(None);
+            }
+            return Err(error)
+                .with_context(|| format!("creating new patch output {}", self.path.display()));
+        }
+        let mut file = unsafe { File::from_raw_fd(fd) };
+        let result = (|| -> Result<Option<String>> {
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            before_link(&self.name)?;
+            ensure!(
+                self.name_matches_file(&self.name, &file)?,
+                "published patch identity differs from created file"
+            );
+            let permissions = output_permissions(mode);
+            if unsafe { libc::fchmod(file.as_raw_fd(), permissions as libc::mode_t) } != 0 {
+                return Err(std::io::Error::last_os_error())
+                    .context("setting published patch permissions");
+            }
+            file.sync_all()?;
+            file.seek(SeekFrom::Start(0))?;
+            let mut hasher = Sha256::new();
+            let mut buffer = [0_u8; 64 * 1024];
+            loop {
+                let count = file.read(&mut buffer)?;
+                if count == 0 {
+                    break;
+                }
+                hasher.update(&buffer[..count]);
+            }
+            let written = format!("{:x}", hasher.finalize());
+            ensure!(
+                written == digest(bytes),
+                "patch bytes changed during publication"
+            );
+            Ok(Some(written))
+        })();
+        if result.is_err() && self.name_matches_file(&self.name, &file).unwrap_or(false) {
+            // Remove only our own partial output, never a swapped-in name.
+            unsafe { libc::unlinkat(self.parent.as_raw_fd(), self.name.as_ptr(), 0) };
+        }
+        result
+    }
+
+    #[cfg(not(target_os = "freebsd"))]
     fn publish_inner(
         &self,
         bytes: &[u8],
@@ -2050,6 +2123,8 @@ mod confined_tests {
         Ok(())
     }
 
+    // FreeBSD publishes without a staged name, so there is nothing to collide.
+    #[cfg(not(target_os = "freebsd"))]
     #[test]
     fn preexisting_staged_name_is_not_removed_by_a_failed_call() -> Result<()> {
         let scratch = Scratch::new();
@@ -2082,12 +2157,12 @@ mod confined_tests {
             std::fs::write(&staged, b"attacker bytes")?;
             Ok(())
         });
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "freebsd")))]
         {
             assert_eq!(result?, Some(digest(b"verified patch")));
             assert_eq!(std::fs::read(&out)?, b"verified patch");
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "freebsd"))]
         {
             assert!(result.is_err(), "swapped stage must not report written");
             assert_eq!(std::fs::read(&out)?, b"attacker bytes");
